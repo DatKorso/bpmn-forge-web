@@ -8,6 +8,7 @@ import { isFrame } from './annotation-layout.js';
 import { placeGatewayLabel } from './gateway-label-layout.js';
 import { sameBox } from './alignment-state.js';
 import { translate, translateWaypoints } from './layout.js';
+import { planTaskSize } from './task-size-plan.js';
 
 const COMMAND = 'editor.autoAlign';
 const SKIP_REASONS = {
@@ -362,6 +363,28 @@ class AutoAlign {
 
   diagramSnapshots() {
     return [...this.shapesByRoot()].map(([root, shapes]) => snapshot(root, shapes, this.elementRegistry));
+  }
+
+  planTaskSize(element, next) {
+    const root = this.canvas.getRootElement();
+    const diagram = snapshot(root, this.shapesByRoot(root).get(root) ?? [], this.elementRegistry);
+    const task = diagram.figures.find((figure) => figure.element === element);
+    if (!task) return { reason: 'Задача находится за пределами активной схемы.' };
+    const plan = planTaskSize(diagram, task, next);
+    if (plan.reason) return plan;
+
+    const bounds = new Map();
+    for (const [figure, box] of plan.boxes) {
+      bounds.set(figure.element, box);
+      const delta = { x: box.x - figure.box.x, y: box.y - figure.box.y };
+      if (delta.x || delta.y) {
+        for (const label of figure.element.labels) bounds.set(label, translate(label, delta));
+      }
+    }
+
+    const routes = new Map([...plan.routes].filter(([{ connection }, points]) =>
+      !sameWaypoints(connection.waypoints, points)).map(([{ connection }, points]) => [connection, points]));
+    return this.prepareCommand(bounds, routes, [], [], {});
   }
 
   async planDiagram(gaps) {

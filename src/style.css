@@ -281,6 +281,7 @@ button.primary:disabled { color: var(--disabled-text); background: var(--surface
 .property-field { display: grid; gap: var(--space-xs); }
 .property-field input, .property-field textarea { padding: var(--space-xs) var(--space-sm); width: 100%; }
 .property-field textarea { resize: vertical; line-height: 1.45; }
+#fit-task-text { margin-top: var(--space-sm); padding-inline: var(--space-sm); }
 .property-section { margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--line); }
 .property-section h3 { margin: 0 0 var(--space-sm); font-size: var(--text-heading); }
 .property-hint { margin: 0; color: var(--muted); font-size: var(--text-small); line-height: 1.5; }

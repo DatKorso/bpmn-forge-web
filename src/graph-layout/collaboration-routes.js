@@ -290,3 +290,17 @@ export function finishCollaborationRoutes(diagram, collaboration, state, fixedLa
   timing(associations.length ? 'associations' : 'messages', start);
   return { routes, labels };
 }
+
+// Route a locally affected connection within the same structural frames as the full planner.
+export function planChangedConnection(figures, boxes, edge, lines) {
+  const obstacles = figures.filter(({ kind }) => kind !== 'group');
+  const chains = new Map(obstacles.map((figure) => [figure, structuralFrames(figure)]));
+  if (!chains.has(edge.source) || !chains.has(edge.target)) return null;
+  const drawing = boundsOf([...boxes.values()]);
+  const padding = ROUTE_MARGIN * 4;
+  const area = { x: drawing.x - padding, y: drawing.y - padding,
+    width: drawing.width + padding * 2, height: drawing.height + padding * 2 };
+  const geometry = routingGeometry(obstacles, boxes, edge, [], area, chains);
+  const path = geometry && findPath(geometry, lines, lines.flatMap(segments));
+  return path && routeIsValid(path, geometry) ? path : null;
+}

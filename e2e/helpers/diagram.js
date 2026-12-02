@@ -46,8 +46,10 @@ export async function readDiagram(page, download) {
     const shapes = byId(elements(doc, bpmnDi, 'BPMNShape'), 'bpmnElement', (shape) => bounds(
       [...shape.children].find(({ namespaceURI, localName }) => namespaceURI === dc && localName === 'Bounds')
     ));
-    const labels = Object.fromEntries(elements(doc, bpmnDi, 'BPMNLabel').map((label) =>
-      [label.parentElement.getAttribute('bpmnElement'), bounds(elements(label, dc, 'Bounds')[0])]));
+    const labels = Object.fromEntries(elements(doc, bpmnDi, 'BPMNLabel').flatMap((label) => {
+      const [rect] = elements(label, dc, 'Bounds');
+      return rect ? [[label.parentElement.getAttribute('bpmnElement'), bounds(rect)]] : [];
+    }));
     const routes = byId(elements(doc, bpmnDi, 'BPMNEdge'), 'bpmnElement', (edge) =>
       elements(edge, di, 'waypoint').map((point) => numbers(point, ['x', 'y'])));
     const lanes = byId(elements(doc, model, 'lane'), 'id', (lane) =>

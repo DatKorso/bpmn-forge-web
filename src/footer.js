@@ -68,7 +68,8 @@ export function reportOperationError(operation, message) {
   dismiss.textContent = 'Закрыть';
   dismiss.setAttribute('aria-label', `Закрыть сообщение «${message}»`);
   dismiss.addEventListener('click', () => {
-    byId(({ export: 'download', import: 'open', new: 'new' })[operation]).focus();
+    const trigger = byId(({ export: 'download', import: 'open', new: 'new', taskSize: 'fit-task-text' })[operation]);
+    (trigger?.getClientRects().length ? trigger : messageButton).focus();
     alert.remove();
   });
   alert.append(text, dismiss);

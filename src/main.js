@@ -11,6 +11,7 @@ import { clearAlignmentStatus, reportAlignment, reportOperation, reportOperation
 import keyboardPalette from './keyboard-palette.js';
 import linkedAnnotationMove from './linked-annotation-move.js';
 import { protectConditionalFlows, renderProperties } from './properties.js';
+import taskSize from './task-size.js';
 import russian from './russian.js';
 import { confirmAlignment, reportGapValidity, updateToolTooltip } from './toolbar.js';
 import { fitDiagram, revealElements, zoomDiagram } from './viewport.js';
@@ -126,7 +127,9 @@ async function loadDiagram(readXML, nextFilename, message, operation = 'new') {
   let next;
   try {
     // Keep the live model and its history until the new XML has rendered successfully.
-    next = new Modeler({ container: host, additionalModules: [autoAlign, russian, colorPicker, keyboardPalette, linkedAnnotationMove] });
+    next = new Modeler({ container: host, additionalModules: [
+      autoAlign, russian, colorPicker, keyboardPalette, linkedAnnotationMove, taskSize
+    ] });
     protectConditionalFlows(next);
     keepFractionalBounds(next);
     const { warnings } = await next.importXML(await readXML());
@@ -135,6 +138,11 @@ async function loadDiagram(readXML, nextFilename, message, operation = 'new') {
     if (canvas.getRootElement().children.length) fitDiagram(canvas);
     next.on('create.init', () => host.classList.add('placing'));
     next.on('create.cleanup', () => host.classList.remove('placing'));
+    next.on('taskSize.result', ({ reason }) => {
+      if (modeler !== next) return;
+      if (reason) reportOperationError('taskSize', reason);
+      else reportOperation('', 'taskSize');
+    });
     next.on('commandStack.changed', () => {
       if (modeler !== next) return;
       updateDirtyState();
@@ -161,6 +169,7 @@ async function loadDiagram(readXML, nextFilename, message, operation = 'new') {
     documentName.textContent = nextFilename.replace(/\.bpmn$/i, '');
     documentName.title = nextFilename;
     resetAlignment();
+    reportOperation('', 'taskSize');
     reportOperation(warnings.length ? `${message} Предупреждения импорта: ${warnings.length}.` : message, operation);
   } catch (error) {
     next?.destroy();

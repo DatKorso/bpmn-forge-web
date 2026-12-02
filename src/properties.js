@@ -8,7 +8,9 @@ const panel = byId('properties');
 const toggle = byId('toggle-properties');
 const message = byId('properties-message');
 const fields = byId('properties-fields');
-const nameInput = byId('property-name');
+const nameField = byId('property-name-field');
+const fitTaskText = byId('fit-task-text');
+let nameInput = byId('property-name');
 const condition = byId('property-condition');
 const conditionHint = byId('condition-hint');
 const defaultBranch = byId('property-default');
@@ -112,7 +114,8 @@ addDocumentation.addEventListener('click', () => {
   rows.get(entry).input.focus();
 });
 
-nameInput.addEventListener('blur', () => {
+nameField.addEventListener('blur', (event) => {
+  if (event.target !== nameInput) return;
   const object = selected?.businessObject;
   if (supports(object, 'name') && (object.name ?? '') !== nameInput.value) {
     const name = nameInput.value.trim() ? nameInput.value : undefined;
@@ -120,7 +123,9 @@ nameInput.addEventListener('blur', () => {
     if (getLabel(selected) !== undefined) modeling().updateLabel(selected, name ?? null);
     else modeling().updateProperties(selected, { name });
   }
-});
+}, true);
+
+fitTaskText.addEventListener('click', () => modeler.get('taskSize').fit(selected));
 
 condition.addEventListener('blur', () => {
   const object = selected?.businessObject;
@@ -178,7 +183,18 @@ export function renderProperties(next, selection) {
   const object = element.businessObject;
   byId('property-type').textContent = displayType(element);
   byId('property-id').textContent = object.id;
-  byId('property-name-field').hidden = !supports(object, 'name');
+  const task = is(element, 'bpmn:Task');
+  const inputTag = task ? 'textarea' : 'input';
+  if (nameInput.localName !== inputTag) {
+    const input = document.createElement(inputTag);
+    input.id = nameInput.id;
+    if (task) input.rows = 3;
+    else input.type = 'text';
+    nameInput.replaceWith(input);
+    nameInput = input;
+  }
+  nameField.hidden = !supports(object, 'name');
+  fitTaskText.hidden = !task;
   setValue(nameInput, object.name, changed);
   byId('property-documentation').hidden = !supports(object, 'documentation');
   if (supports(object, 'documentation')) updateDocumentation();

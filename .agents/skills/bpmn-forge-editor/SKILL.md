@@ -52,3 +52,9 @@ Run targeted Node tests for planner changes. For editor workflows, build first w
 ## Updating bpmn-js
 
 Keep version-sensitive imports and methods in `src/bpmn-internals.js`. After changing the pinned dependency and lockfile, run `npm ci`, `npm test` (including the adapter signature test), `npm run build` and `npm run test:e2e`. Check the alignment spec for manual edits after alignment, unchanged BPMN relations, undo and redo, and export/reopen. Check the document spec for download checkpoint behavior.
+
+## Task text and resizing
+
+- Keep task name measurement, embedded SVG text and corner resize rules in `src/task-size.js`. Use the same `textRenderer` layout and padding for measurement and rendering. Leave room above the text for task type icons and below it for loop and compensation markers. The properties panel commits the task textarea through `element.updateLabel`, the same command used by direct editing. Keep BPMN Documentation separate. Imports preserve task bounds. Automatic sizing only grows a task and caps the requested width at 240 unless the existing width is larger. Manual sizing and the fit button use 100 × 80 as their minimum.
+- Plan task resizing synchronously in `src/task-size-plan.js` from the active plane snapshot. Resolve horizontal growth before vertical growth. Move each struck figure with its descendants and attached events, keep lane membership, and reroute only changed endpoints and newly obstructed paths. Apply through the atomic geometry command in `src/auto-align.js` from the label command's `postExecute`. A routing or placement failure leaves geometry untouched and reports the cause in the editor. A fit that changes nothing adds no history.
+- Run `test/task-size-plan.test.js` for displacement and routing, and `e2e/task-size.spec.js` for actual SVG text, editing, handles, export, undo, redo, and reopening diagrams with horizontal and vertical lanes.

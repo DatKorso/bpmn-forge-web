@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+    xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+    id="Definitions" targetNamespace="https://example.org/bpmn">
+  <bpmn:collaboration id="Collaboration">
+    <bpmn:participant id="Pool" processRef="Process" />
+    <bpmn:participant id="Neighbor" processRef="RemoteProcess" />
+    <bpmn:messageFlow id="Notice" sourceRef="Outer" targetRef="Receiver" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process">
+    <bpmn:laneSet id="Lanes">
+      <bpmn:lane id="First"><bpmn:flowNodeRef>Outer</bpmn:flowNodeRef></bpmn:lane>
+      <bpmn:lane id="Second"><bpmn:flowNodeRef>OtherTask</bpmn:flowNodeRef></bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:subProcess id="Outer">
+      <bpmn:subProcess id="Inner">
+        <bpmn:serviceTask id="Work" name="Проверка" />
+      </bpmn:subProcess>
+    </bpmn:subProcess>
+    <bpmn:task id="OtherTask" />
+  </bpmn:process>
+  <bpmn:process id="RemoteProcess"><bpmn:receiveTask id="Receiver" /></bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Collaboration">
+      <bpmndi:BPMNShape id="Pool_di" bpmnElement="Pool" isHorizontal="false">
+        <dc:Bounds x="0" y="0" width="310" height="420" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="First_di" bpmnElement="First" isHorizontal="false">
+        <dc:Bounds x="0" y="30" width="160" height="390" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Second_di" bpmnElement="Second" isHorizontal="false">
+        <dc:Bounds x="160" y="30" width="150" height="390" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Outer_di" bpmnElement="Outer" isExpanded="true">
+        <dc:Bounds x="10" y="70" width="145" height="300" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inner_di" bpmnElement="Inner" isExpanded="true">
+        <dc:Bounds x="20" y="100" width="130" height="240" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Work_di" bpmnElement="Work">
+        <dc:Bounds x="35" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OtherTask_di" bpmnElement="OtherTask">
+        <dc:Bounds x="180" y="90" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Neighbor_di" bpmnElement="Neighbor" isHorizontal="false">
+        <dc:Bounds x="330" y="0" width="180" height="420" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Receiver_di" bpmnElement="Receiver">
+        <dc:Bounds x="350" y="200" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Notice_di" bpmnElement="Notice">
+        <di:waypoint x="155" y="240" />
+        <di:waypoint x="350" y="240" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -38,8 +38,8 @@ export function resize(state, diagram, figure, next) {
     const cross = ROUTE_MARGIN;
     const clamp = (value, start, end) => Math.max(start + cross, Math.min(value, end - cross)) - value;
     moveTree(state, diagram, attachment, {
-      x: side === 2 ? right(next) - right(old) : side === 1 || side === 3 ? clamp(x, next.x, right(next)) : 0,
-      y: side === 3 ? bottom(next) - bottom(old) : side === 0 || side === 2 ? clamp(y, next.y, bottom(next)) : 0
+      x: side === 2 ? right(next) - right(old) : side === 0 ? next.x - old.x : clamp(x, next.x, right(next)),
+      y: side === 3 ? bottom(next) - bottom(old) : side === 1 ? next.y - old.y : clamp(y, next.y, bottom(next))
     });
   }
 }
