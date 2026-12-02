@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
 status: unknown
-last_updated: "2026-12-02T13:00:48.890Z"
+last_updated: "2026-12-02T13:20:06.015Z"
 last_activity: 2026-12-02
-last_activity_desc: "Completed quick task 261202-m0v: Keep graph annotations inside pools"
-state_head: b1da12694f14ef0a4d2384f5fb9140dd47f49946
+last_activity_desc: "Completed quick task 261202-mev: Fit BPMN tasks to their labels"
+state_head: 7c501d8f3c83d006c807c4246754ba468920d82e
 ---
 
 # Project State
@@ -17,7 +17,7 @@ See [.planning/PROJECT.md](PROJECT.md) for the baseline established on 2026-11-2
 
 **Current focus:** Project baseline established. Milestone planning is deferred.
 
-Last activity: 2026-12-02 - Completed quick task 261202-m0v: Keep graph annotations inside pools
+Last activity: 2026-12-02 - Completed quick task 261202-mev: Fit BPMN tasks to their labels
 
 ### Quick Tasks Completed
 
@@ -44,3 +44,4 @@ Last activity: 2026-12-02 - Completed quick task 261202-m0v: Keep graph annotati
 | 261126-is5 | Improve graph layout clearance, gateway labels and linked annotations | 2026-11-26 | e7d728b | [261126-is5-improve-graph-layout-clearance-labels-an](./quick/261126-is5-improve-graph-layout-clearance-labels-an/) |
 | 261127-gqv | Support nested lanes in graph layout | 2026-11-27 | 4ae5b8c | [261127-gqv-support-nested-lanes-in-graph-layout](./quick/261127-gqv-support-nested-lanes-in-graph-layout/) |
 | 261202-m0v | Keep graph annotations inside pools | 2026-12-02 | b1da126 | [261202-m0v-keep-graph-annotations-inside-pools](./quick/261202-m0v-keep-graph-annotations-inside-pools/) |
+| 261202-mev | Fit BPMN tasks to their labels | 2026-12-02 | 7c501d8 | [261202-mev-fit-bpmn-tasks-to-their-labels](./quick/261202-mev-fit-bpmn-tasks-to-their-labels/) |
