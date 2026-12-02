@@ -32,7 +32,7 @@ async function selectTask(page, id) {
   if (!(await task.getAttribute('class')).split(' ').includes('selected')) await task.click();
 }
 
-async function assertTextFits(page, id, { top = 7, bottom = 7 } = {}) {
+async function assertTextFits(page, id, { bottom = 7 } = {}) {
   const bounds = await shape(page, id).locator('.djs-visual').evaluate((visual) => {
     const rect = visual.querySelector('rect').getBBox();
     const text = visual.querySelector('text.djs-label');
@@ -45,16 +45,17 @@ async function assertTextFits(page, id, { top = 7, bottom = 7 } = {}) {
         rect.bottom <= textRect.top || rect.top >= textRect.bottom;
     };
     const decorations = [...visual.querySelectorAll('path, circle')];
+    const markers = decorations.filter((node) => node.hasAttribute('data-marker'));
     return { width: rect.width, height: rect.height, x: box.x, right: box.x + box.width,
       y: box.y + offset, bottom: box.y + offset + box.height,
-      iconCount: decorations.filter((node) => !node.hasAttribute('data-marker')).length,
-      markerCount: decorations.filter((node) => node.hasAttribute('data-marker')).length,
-      clear: decorations.every(clear),
+      iconCount: decorations.length - markers.length,
+      markerCount: markers.length,
+      clear: markers.every(clear),
       lines: [...text.querySelectorAll('tspan')].map((line) => line.textContent) };
   });
   expect(bounds.x).toBeGreaterThanOrEqual(7);
   expect(bounds.right).toBeLessThanOrEqual(bounds.width - 7);
-  expect(bounds.y).toBeGreaterThanOrEqual(top - 1);
+  expect(bounds.y).toBeGreaterThanOrEqual(6);
   expect(bounds.bottom).toBeLessThanOrEqual(bounds.height - bottom);
   expect(bounds.clear).toBe(true);
   return bounds;
@@ -85,11 +86,10 @@ test('fits task text from the canvas and properties, including explicit breaks a
   await direct.fill(longName);
   await direct.press('Enter');
   const grown = await currentDiagram(page);
-  expect(grown.shapes.Work).toMatchObject({ x: short.shapes.Work.x, y: short.shapes.Work.y, width: 240 });
-  expect(grown.shapes.Work.height).toBeGreaterThan(80);
+  expect(grown.shapes.Work).toMatchObject({ x: short.shapes.Work.x, y: short.shapes.Work.y, width: 240, height: 80 });
   expect(grown.shapes.End.x).toBe(right(grown.shapes.Work) + 20);
   expect(grown.routes.Finish).not.toEqual(short.routes.Finish);
-  const decorated = await assertTextFits(page, 'Work', { top: 28, bottom: 25 });
+  const decorated = await assertTextFits(page, 'Work', { bottom: 25 });
   expect(decorated.iconCount).toBeGreaterThan(0);
   expect(decorated.markerCount).toBeGreaterThan(0);
 
@@ -102,7 +102,7 @@ test('fits task text from the canvas and properties, including explicit breaks a
   const word = 'Сверхдлинноесловобезпробелов'.repeat(10);
   await editProperties(page, 'Work', `Первая строка\n${word}\nПоследняя строка`);
   await expect(name(page)).toHaveJSProperty('tagName', 'TEXTAREA');
-  const label = await assertTextFits(page, 'Work', { top: 28, bottom: 25 });
+  const label = await assertTextFits(page, 'Work', { bottom: 25 });
   expect(label.lines[0]).toBe('Первая строка');
   expect(label.lines.at(-1)).toBe('Последняя строка');
   expect(label.lines.slice(1, -1).join('')).toBe(word);
@@ -115,6 +115,33 @@ test('fits task text from the canvas and properties, including explicit breaks a
   expect((await currentDiagram(page)).shapes.Work).toMatchObject({ width: 100, height: 80 });
   await fit(page).click();
   await expect(page.locator('#unsaved-changes')).toBeEmpty();
+});
+
+test('centers labels and fits content identically with or without a service task icon', async ({ page }) => {
+  async function measure(taskType, expectedIcon) {
+    await open(page, 'linear', (xml) => xml.replace('<bpmn:task id="Work" />',
+      `<bpmn:${taskType} id="Work" name="Подтвердить запуск&#10;кампаний" />`)
+      .replace('width="100" height="80"', 'width="130" height="80"'));
+
+    const { y, bottom, lines, iconCount } = await assertTextFits(page, 'Work');
+    expect(iconCount > 0).toBe(expectedIcon);
+    expect(lines).toEqual(['Подтвердить запуск', 'кампаний']);
+
+    await editProperties(page, 'Work', tallName);
+    const grown = (await currentDiagram(page)).shapes.Work;
+    expect(grown.height).toBeGreaterThan(80);
+    const grownText = await assertTextFits(page, 'Work');
+
+    await editProperties(page, 'Work', 'Коротко');
+    await fit(page).click();
+    const fitted = (await currentDiagram(page)).shapes.Work;
+    expect(fitted.height).toBe(80);
+    return { y, bottom, grown, fitted, grownTextY: grownText.y, grownTextBottom: grownText.bottom };
+  }
+
+  const plain = await measure('task', false);
+  const service = await measure('serviceTask', true);
+  expect(service).toEqual(plain);
 });
 
 test('preserves imported sizes and constrains all four corner handles to text-fitting sizes', async ({ page }) => {

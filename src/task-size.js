@@ -50,26 +50,26 @@ class TaskSize extends RuleProvider {
 
     eventBus.on('render.shape', 1500, ({ gfx, element, attrs }) => {
       if (!isTask(element)) return;
-      const { top, bottom } = this.padding(element);
-      if (!nameOf(element) || (top === SIDE_PADDING && bottom === SIDE_PADDING)) return;
+      const bottom = this.bottomPadding(element);
+      if (!nameOf(element) || bottom === SIDE_PADDING) return;
       const outline = bpmnRenderer.drawShape(gfx, element, attrs);
       const label = gfx.querySelector('text.djs-label');
       if (label && this.contentFits(element, element)) {
         const text = textRenderer.createText(nameOf(element), {
-          ...this.textOptions(element.width, element.height - top - bottom),
+          ...this.textOptions(element.width, element.height - SIDE_PADDING - bottom),
           style: { fill: label.getAttribute('fill') }
         });
         text.classList.add('djs-label');
-        text.setAttribute('transform', `translate(0 ${top})`);
+        text.setAttribute('transform', `translate(0 ${SIDE_PADDING})`);
         label.replaceWith(text);
       }
       return outline;
     });
   }
 
-  padding(shape) {
-    const { $type, loopCharacteristics, isForCompensation } = shape.businessObject;
-    return { top: $type === 'bpmn:Task' ? SIDE_PADDING : 28, bottom: loopCharacteristics || isForCompensation ? 25 : SIDE_PADDING };
+  bottomPadding(shape) {
+    const { loopCharacteristics, isForCompensation } = shape.businessObject;
+    return loopCharacteristics || isForCompensation ? 25 : SIDE_PADDING;
   }
 
   textOptions(width, height = 0) {
@@ -77,8 +77,8 @@ class TaskSize extends RuleProvider {
   }
 
   requiredHeight(shape, width) {
-    const { top, bottom } = this.padding(shape);
-    return Math.ceil(this.textRenderer.getDimensions(nameOf(shape), this.textOptions(width)).height + top + bottom);
+    const { height } = this.textRenderer.getDimensions(nameOf(shape), this.textOptions(width));
+    return Math.ceil(height + SIDE_PADDING + this.bottomPadding(shape));
   }
 
   preferredWidth(shape) {
