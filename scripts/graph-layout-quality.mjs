@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { planAlignment } from '../src/alignment-plan.js';
 import { planGraphLayout } from '../src/graph-layout/index.js';
+import { contains } from '../src/alignment-state.js';
 import { boundsOf, intersects, translate } from '../src/layout.js';
 import { ROUTE_MARGIN, routeCost, simplifyRoute } from '../src/route-flows.js';
 import { readDiagram, readFixture } from '../test/helpers/read-fixture.js';
@@ -193,7 +194,19 @@ for (const [name, load] of fixtures) {
         try {
           assert.deepEqual(normalized(input, next), geometry);
           if (collaborations.has(name)) assert.deepEqual(messagePaths(input, next), messagePaths(diagram, graph));
-          if (mixedCase) assert.deepEqual(mixedGeometry(input, next), mixedGeometry(diagram, graph));
+          if (mixedCase) {
+            const [link] = input.auxiliary;
+            const pool = link.source.scope;
+            // These fixtures start with an external note. A perturbation can move it
+            // fully into its linked pool and change the annotation's routing bounds.
+            if (contains(pool.box, link.target.box)) {
+              const frame = boxOf(next, pool);
+              assert.ok(contains(frame, boxOf(next, link.target)));
+              assert.ok(pathOf(next, link).every((point) => contains(frame, { ...point, width: 0, height: 0 })));
+            } else {
+              assert.deepEqual(mixedGeometry(input, next), mixedGeometry(diagram, graph));
+            }
+          }
         } catch {
           hard.push({ name, amount, seed, r6: 'Geometry or route changed' });
         }

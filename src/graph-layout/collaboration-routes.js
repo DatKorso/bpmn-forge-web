@@ -1,6 +1,7 @@
 import { boundsOf, center, nearestFreeBox } from '../layout.js';
 import { bottom, contains, right, validBox } from '../alignment-state.js';
 import { acceptsRoute, cutsInterior, ROUTE_MARGIN, routeCost, routeFlow } from '../route-flows.js';
+import { structuralFrames } from './annotation-frames.js';
 import { modelOf, typeIs } from './model-order.js';
 import { routingBox } from './support.js';
 
@@ -10,14 +11,6 @@ const pointIn = (point, box) => point.x >= box.x && point.x <= right(box) &&
   point.y >= box.y && point.y <= bottom(box);
 const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const structuralFrame = (figure) => figure.kind === 'pool' || figure.expanded;
-
-function parents(figure) {
-  const result = [];
-  for (let parent = figure.parent; parent; parent = parent.parent) {
-    if (structuralFrame(parent)) result.push(parent);
-  }
-  return result;
-}
 
 function headerBox(figure, box) {
   return figure.horizontal === false
@@ -240,7 +233,7 @@ export function finishCollaborationRoutes(diagram, collaboration, state, fixedLa
   const labels = new Map();
   if (!messages.length && !associations.length) return { routes, labels };
   const orderedFigures = diagram.figures.toSorted((a, b) => collaboration.order.get(a) - collaboration.order.get(b));
-  const chains = new Map(orderedFigures.map((figure) => [figure, parents(figure)]));
+  const chains = new Map(orderedFigures.map((figure) => [figure, state.annotations?.get(figure)?.frames ?? structuralFrames(figure)]));
   const area = boundsOf([...boxes.values(), ...fixedLabels]);
   const padding = ROUTE_MARGIN * 4;
   const routingArea = { x: area.x - padding, y: area.y - padding,

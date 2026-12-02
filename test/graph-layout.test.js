@@ -219,12 +219,13 @@ test('separates the invoice handoff and timer routes while preserving straight c
   for (const id of ['Reviewed', 'Pay']) assert.equal(simplifyRoute(flow(id)).length, 2);
 });
 
-test('refuses atomically when a note cannot fit without changing process geometry', async () => {
+test('refuses atomically when reserving space for a note would exceed the coordinate range', async () => {
   const diagram = await readFixture('invoice-approval.bpmn');
   const note = diagram.figures.find(({ type }) => type === 'bpmn:TextAnnotation');
-  note.box = { ...note.box, width: 50000 };
+  note.box = { ...note.box, x: 0, width: Number.MAX_SAFE_INTEGER };
   const plan = await planGraphLayout(diagram, graphGaps);
   assert.equal(plan.reason, 'annotations');
+  assert.equal(plan.elementId, note.id);
   assert.equal(plan.boxes.size, 0);
   assert.equal(plan.routes.size, 0);
 });
@@ -371,4 +372,31 @@ test('opens local room for a long gateway label and verifies the routes again', 
   assert.equal(refused.reason, 'graphGatewayLabel');
   assert.equal(refused.elementId, gateway.id);
   assert.equal(refused.boxes.size + refused.routes.size, 0);
+});
+
+test('reserves room inside an expanded subprocess before packing its containing pool', async () => {
+  const xml = await readFile(new URL('./fixtures/pool-subprocess.bpmn', import.meta.url), 'utf8');
+  const diagram = await readDiagram(xml
+    .replace('</bpmn:subProcess>', `
+      <bpmn:textAnnotation id="SubNote"><bpmn:text>Subprocess note</bpmn:text></bpmn:textAnnotation>
+      <bpmn:association id="SubLink" sourceRef="SubNote" targetRef="InsideB" />
+    </bpmn:subProcess>`)
+    .replace('</bpmndi:BPMNPlane>', `<bpmndi:BPMNShape id="SubNote_di" bpmnElement="SubNote">
+        <dc:Bounds x="110" y="100" width="370" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SubLink_di" bpmnElement="SubLink">
+        <di:waypoint x="370" y="230" /><di:waypoint x="370" y="250" />
+      </bpmndi:BPMNEdge></bpmndi:BPMNPlane>`));
+  const [link] = diagram.auxiliary;
+  const subprocess = link.source.parent;
+  const plan = await planGraphLayout(diagram, graphGaps);
+  assert.equal(plan.reason, undefined, plan.elementId);
+  const frame = boxOf(plan, subprocess);
+  assert.ok(contains(boxOf(plan, subprocess.parent), frame));
+  assert.ok(contains(frame, boxOf(plan, link.source)));
+  assert.ok(pathOf(plan, link).every((point) => contains(frame, { ...point, width: 0, height: 0 })));
+  apply(diagram, plan);
+  const repeated = await planGraphLayout(diagram, graphGaps);
+  assert.equal(repeated.reason, undefined, repeated.elementId);
+  assert.equal(repeated.boxes.size + repeated.routes.size, 0);
 });

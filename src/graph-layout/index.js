@@ -1,6 +1,7 @@
 import { boundsOf, snap, translate, translateWaypoints } from '../layout.js';
 import { changes, indexDiagram, validBox } from '../alignment-state.js';
 import { isAnnotation } from '../annotation-layout.js';
+import { annotationFrames } from './annotation-frames.js';
 import { arrangeScope, captureStructure } from './arrange.js';
 import { arrangeCollaboration, isDataFlow, isPassivePool, localizePassivePool } from './collaboration.js';
 import { modelOf, processOf } from './model-order.js';
@@ -16,22 +17,31 @@ function recordGraphTiming(stage, start) {
 
 export async function planGraphLayout(diagram, gaps, diagnostics, { allowMixedPools = true } = {}) {
   const room = new Map();
-  let stages = diagnostics && [];
-  let plan = await planDiagram(diagram, gaps, stages, allowMixedPools, room);
-  while (plan.reason === 'graphGatewayLabel' && !room.has(plan.scope)) {
-    room.set(plan.scope, 48);
-    stages = diagnostics && [];
-    const retry = await planDiagram(diagram, gaps, stages, allowMixedPools, room);
-    if (retry.reason && retry.reason !== 'graphGatewayLabel') break;
-    plan = retry;
+  const annotationRoom = new Map();
+  while (true) {
+    const stages = diagnostics && [];
+    const plan = await planDiagram(diagram, gaps, stages, allowMixedPools, room, annotationRoom);
+    if (plan.reason === 'graphGatewayLabel' && !room.has(plan.scope)) {
+      room.set(plan.scope, 48);
+      continue;
+    }
+    if (plan.annotation) {
+      const notes = annotationRoom.get(plan.scope) ?? new Set();
+      if (!notes.has(plan.annotation)) {
+        notes.add(plan.annotation);
+        annotationRoom.set(plan.scope, notes);
+        continue;
+      }
+    }
+    if (stages) diagnostics.push(...stages);
+    return plan;
   }
-  if (stages) diagnostics.push(...stages);
-  return plan;
 }
 
-async function planDiagram(diagram, gaps, diagnostics, allowMixedPools, room) {
-  const failure = (reason, scope = diagram.root, elementId) =>
-    ({ boxes: new Map(), routes: new Map(), labelGateways: [], skipped: [], reason, scope, elementId });
+async function planDiagram(diagram, gaps, diagnostics, allowMixedPools, room, annotationRoom) {
+  const failure = (reason, scope = diagram.root, elementId, annotation) =>
+    ({ boxes: new Map(), routes: new Map(), labelGateways: [], skipped: [], reason, scope, elementId,
+      ...(annotation && { annotation }) });
   const structures = new Map([diagram.root, ...diagram.figures.filter(({ expanded, kind }) => expanded || kind === 'pool')]
     .map((scope) => [scope, captureStructure(scope)]));
   const collaboration = inspectCollaboration(diagram, structures);
@@ -42,8 +52,8 @@ async function planDiagram(diagram, gaps, diagnostics, allowMixedPools, room) {
     return failure('graphMixedOrientation');
   }
   if (collaboration?.extended) {
-    const arranged = await arrangeCollaboration(diagram, collaboration, structures, gaps, diagnostics, recordGraphTiming, room);
-    if (arranged.reason) return failure(arranged.reason, arranged.scope, arranged.elementId);
+    const arranged = await arrangeCollaboration(diagram, collaboration, structures, gaps, diagnostics, recordGraphTiming, room, annotationRoom);
+    if (arranged.reason) return failure(arranged.reason, arranged.scope, arranged.elementId, arranged.annotation);
     return { ...plannedChanges(arranged), labels: arranged.labels, labelGateways: [], skipped: [],
       diagnostics: collaboration.diagnostics };
   }
@@ -52,7 +62,7 @@ async function planDiagram(diagram, gaps, diagnostics, allowMixedPools, room) {
   const auxiliary = diagram.auxiliary ?? [];
   if (auxiliary.some((edge) => !edge.source || !edge.target)) return failure('graphIncomplete', scope);
   const indexed = {
-    ...indexDiagram(diagram.figures, diagram.edges, auxiliary.filter((edge) => !isDataFlow(edge))),
+    ...indexDiagram(diagram.figures, diagram.edges, []),
     data: auxiliary.filter(isDataFlow),
     structures,
     sequenceByModel: new Map(diagram.edges.map((edge) => [modelOf(edge), edge]))
@@ -62,12 +72,13 @@ async function planDiagram(diagram, gaps, diagnostics, allowMixedPools, room) {
     routes: new Map(),
     routing: new Map(),
     labelBands: new Map(),
-    room
+    room, annotationRoom,
+    annotationStrips: new Map()
   };
   const localStart = performance.now();
   const passive = pool && isPassivePool(diagram.figures, structures.get(pool));
-  if (passive) localizePassivePool(pool, diagram.figures, state);
-  const result = passive ? undefined : await arrangeScope(scope, indexed, state, gaps, diagnostics);
+  const result = passive ? localizePassivePool(pool, diagram.figures, state) :
+    await arrangeScope(scope, indexed, state, gaps, diagnostics);
   recordGraphTiming('local', localStart);
   if (result) return failure(result.reason, result.scope, result.elementId);
   if (diagram.edges.some((edge) => !state.routes.has(edge)) ||
@@ -91,7 +102,11 @@ async function planDiagram(diagram, gaps, diagnostics, allowMixedPools, room) {
     for (const member of [...model.flowElements ?? [], ...model.artifacts ?? []]) visit(member);
   }
   visit(processOf(scope));
-  if (pool) visit(modelOf(diagram.root));
+  if (pool) {
+    const root = modelOf(diagram.root);
+    for (const participant of root.participants ?? []) order.set(participant, order.size);
+    visit(root);
+  }
   const modelRank = (figure) => order.get(modelOf(figure)) ?? Infinity;
   const figures = diagram.figures.toSorted((a, b) => modelRank(a) - modelRank(b));
   const context = {
@@ -100,9 +115,10 @@ async function planDiagram(diagram, gaps, diagnostics, allowMixedPools, room) {
   };
   const fixed = fixedLabels(figures.filter((figure) => !isAnnotation(figure)), state);
   if (fixed.reason) return failure(fixed.reason, fixed.scope, fixed.elementId);
-  const blocked = placeNotes(diagram, context, state, figures, fixed.obstacles);
+  state.annotations = annotationFrames(diagram, context);
+  const blocked = placeNotes(diagram, state, figures, fixed.obstacles);
   recordGraphTiming('notes', notesStart);
-  if (blocked) return failure(blocked.reason, blocked.scope, blocked.elementId);
+  if (blocked) return failure(blocked.reason, blocked.scope, blocked.elementId, blocked.annotation);
   const routed = finishCollaborationRoutes(diagram, context, state, fixed.obstacles);
   if (routed.reason) return failure(routed.reason, routed.scope, routed.elementId);
   return {

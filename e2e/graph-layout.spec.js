@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { contains, transpose } from '../src/alignment-state.js';
+import { intersects } from '../src/layout.js';
+import { poolAnnotationVariant } from '../test/helpers/pool-annotations.js';
 import { nestedLaneVariant } from '../test/helpers/nested-lanes.js';
 import { readDiagram as loadModel } from '../test/helpers/read-fixture.js';
 import { cutsInterior, expandObstacle } from '../src/route-flows.js';
@@ -193,6 +196,74 @@ for (const vertical of [false, true]) {
     await expect(undoButton(page)).toBeDisabled();
   });
 }
+
+for (const vertical of [false, true]) {
+  const orientation = vertical ? 'vertical' : 'horizontal';
+  test(`rebuilds and exports a tight ${orientation} pool with an internal collaboration annotation`, async ({ page }) => {
+    const xml = await readFile(fixture('graph-layout/nested-lanes'), 'utf8');
+    const filename = `internal-note-${orientation}.bpmn`;
+    const geometry = async () => readDiagram(page, await downloadDiagram(page));
+    const annotationRelations = async (download) => {
+      const diagram = await loadModel(await fileContent(download));
+      return {
+        ...await nestedLaneRelations(download),
+        notes: diagram.figures.filter(({ type }) => type === 'bpmn:TextAnnotation')
+          .map(({ model }) => [model.id, model.$parent.id, model.text]).sort()
+      };
+    };
+    await page.goto('/');
+    await openXml(page, filename, poolAnnotationVariant(xml, { vertical, collaboration: !vertical }));
+    const before = await downloadDiagram(page);
+    const original = await readDiagram(page, before);
+    const relations = await annotationRelations(before);
+    expect(relations.notes).toContainEqual(['Note', 'Collaboration', 'Dispatch note']);
+    expect(relations.connections.find(([id]) => id === 'Link').slice(2, 5))
+      .toEqual(['Collaboration', 'Note', 'Send']);
+
+    await graphButton(page).click();
+    await applyPreview(page);
+    await expect(summary(page)).toHaveText('Выравнивание выполнено');
+    const after = await downloadDiagram(page);
+    const aligned = await readDiagram(page, after);
+    const { Pool, Completion, Note, Outside } = aligned.shapes;
+    const process = vertical ? transpose : (box) => box;
+    expect(contains(Pool, Note)).toBe(true);
+    expect(intersects(Pool, Outside)).toBe(false);
+    expect(process(Note).y).toBeGreaterThan(process(Completion).y + process(Completion).height);
+    for (const point of aligned.routes.Link) {
+      expect(contains(Pool, { ...point, width: 0, height: 0 })).toBe(true);
+    }
+    expect(await annotationRelations(after)).toEqual(relations);
+    await expectNoChange(page);
+    await undoButton(page).click();
+    await expect(undoButton(page)).toBeDisabled();
+    expect(await geometry()).toEqual(original);
+    await redoButton(page).click();
+    expect(await geometry()).toEqual(aligned);
+    await reopen(page, after);
+    await expectNoChange(page);
+    const reopened = await downloadDiagram(page);
+    expect(await readDiagram(page, reopened)).toEqual(aligned);
+    expect(await annotationRelations(reopened)).toEqual(relations);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+}
+
+test('shows an annotation that cannot fit in the preview and leaves the diagram untouched', async ({ page }) => {
+  const xml = await readFile(fixture('graph-layout/nested-lanes'), 'utf8');
+  const input = poolAnnotationVariant(xml, { collaboration: false, processOwned: true })
+    .replace('x="175" y="675" width="950"', `x="0" y="675" width="${Number.MAX_SAFE_INTEGER}"`);
+  await page.goto('/');
+  await openXml(page, 'blocked-note.bpmn', input);
+  const original = await readDiagram(page, await downloadDiagram(page));
+  await graphButton(page).click();
+  await expect(preview(page)).toContainText('Note');
+  await expect(preview(page)).toContainText('не удалось разместить связанные аннотации');
+  await expect(preview(page).getByRole('button', { name: 'Применить' })).toBeHidden();
+  await preview(page).getByRole('button', { name: 'Закрыть' }).click();
+  await expect(undoButton(page)).toBeDisabled();
+  expect(await readDiagram(page, await downloadDiagram(page))).toEqual(original);
+});
 
 test('missing child lane DI names the lane and leaves geometry and undo untouched', async ({ page }) => {
   const xml = (await readFile(fixture('graph-layout/nested-lanes'), 'utf8'))

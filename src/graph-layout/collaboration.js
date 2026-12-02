@@ -1,6 +1,7 @@
 import { boundsOf, center, translate, translateWaypoints } from '../layout.js';
 import { bottom, contains, indexDiagram, right, validBox } from '../alignment-state.js';
 import { isAnnotation } from '../annotation-layout.js';
+import { annotationFrames, reserveAnnotationStrips } from './annotation-frames.js';
 import { fixedLabels, placeNotes } from './decorations.js';
 import { arrangeScope } from './arrange.js';
 import { finishCollaborationRoutes } from './collaboration-routes.js';
@@ -18,9 +19,10 @@ export function localizePassivePool(pool, figures, state) {
   for (const figure of figures) {
     if (!isAnnotation(figure)) state.boxes.set(figure, translate(figure.box, delta));
   }
+  return reserveAnnotationStrips(pool, figures.filter(({ kind }) => kind === 'lane'), state);
 }
 
-export async function arrangeCollaboration(diagram, collaboration, structures, gaps, diagnostics, timing, room) {
+export async function arrangeCollaboration(diagram, collaboration, structures, gaps, diagnostics, timing, room, annotationRoom) {
   const localStart = performance.now();
   const { pools, owner, messages, auxiliary, order } = collaboration;
   const state = {
@@ -28,7 +30,9 @@ export async function arrangeCollaboration(diagram, collaboration, structures, g
     routes: new Map(),
     routing: new Map(),
     labelBands: new Map(),
-    room
+    room, annotationRoom,
+    annotations: annotationFrames(diagram, collaboration),
+    annotationStrips: new Map()
   };
   const figures = diagram.figures.toSorted((a, b) => order.get(a) - order.get(b));
   const members = Map.groupBy(figures.filter((figure) => !isAnnotation(figure)), (figure) => owner.get(figure));
@@ -43,7 +47,8 @@ export async function arrangeCollaboration(diagram, collaboration, structures, g
       if (outside) {
         return { reason: 'graphOwnership', scope: pool, elementId: outside.id };
       }
-      localizePassivePool(pool, poolFigures, state);
+      const failure = localizePassivePool(pool, poolFigures, state);
+      if (failure) return failure;
       continue;
     }
     const indexed = {
@@ -101,7 +106,7 @@ export async function arrangeCollaboration(diagram, collaboration, structures, g
   const fixed = fixedLabels(solids, state);
   if (fixed.reason) return fixed;
   const { labels, obstacles } = fixed;
-  const blocked = placeNotes(diagram, collaboration, state, figures, obstacles);
+  const blocked = placeNotes(diagram, state, figures, obstacles);
   timing('notes', notesStart);
   if (blocked) return blocked;
 

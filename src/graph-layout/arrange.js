@@ -4,6 +4,7 @@ import { acceptsRoute, compareCosts, cutsInterior, expandObstacle, ROUTE_MARGIN,
 import { routingBounds } from '../routing-bounds.js';
 import { CONTAINER_INSET } from '../container-fit.js';
 import { isAnnotation } from '../annotation-layout.js';
+import { reserveAnnotationStrips } from './annotation-frames.js';
 import { keyAt, modelOf, modelOrder, orderGraph, typeIs } from './model-order.js';
 import { readLaneTree } from './lane-tree.js';
 import { layoutElk } from './elk.js';
@@ -256,6 +257,7 @@ export async function arrangeScope(scope, diagram, state, gaps, diagnostics, ver
     return { scope, reason: 'collisions' };
   }
   for (const { edge, id } of flows) state.routes.set(edge, routes.get(id));
+  return reserveAnnotationStrips(scope, lanes, state, vertical);
 }
 
 export function rerouteForLabel(state, scope, label, reservations) {

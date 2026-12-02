@@ -85,44 +85,36 @@ export function fixedLabels(figures, state) {
   return { labels, obstacles: [...sequenceLabels, ...[...labels.values()].flat()] };
 }
 
-export function placeNotes(diagram, collaboration, state, figures, labels) {
-  const { owner, order, auxiliary } = collaboration;
-  const notes = figures.filter(isAnnotation);
+export function placeNotes(diagram, state, figures, labels) {
   const solids = figures.filter((figure) => !isAnnotation(figure));
-  const anchors = new Map(notes.map((note) => [note, new Set()]));
-  for (const { type, source, target } of auxiliary) {
-    if (type !== 'bpmn:Association') continue;
-    if (anchors.has(source) && !anchors.has(target)) anchors.get(source).add(target);
-    if (anchors.has(target) && !anchors.has(source)) anchors.get(target).add(source);
-  }
   const lines = [...state.routes.values()].flatMap((path) => path.slice(1).map((b, index) => {
     const a = path[index];
     return expandObstacle({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
       width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) }, ROUTE_MARGIN);
   }));
   const placed = [];
-  for (const note of notes) {
-    const containers = ancestry(note);
-    const frame = containers[0];
-    const pool = owner.get(note);
-    const priority = (figure) => {
-      if (figure.scope === note.scope) return 0;
-      return pool && owner.get(figure) === pool ? 1 : 2;
-    };
-    const anchor = [...anchors.get(note)].sort((a, b) =>
-      priority(a) - priority(b) || order.get(a) - order.get(b))[0] ?? frame;
+  for (const note of figures.filter(isAnnotation)) {
+    const { frames, anchor } = state.annotations.get(note);
+    const [frame] = frames;
     const bounds = anchor && state.boxes.get(anchor);
     const preferred = bounds ? translate(note.box, { x: bounds.x - anchor.box.x, y: bounds.y - anchor.box.y }) : note.box;
     const obstacles = solids.flatMap((figure) => {
       const box = routingBox(figure, state.boxes.get(figure));
-      if (!(containers.includes(figure) || (figure.kind === 'lane' && figure.scope === (frame ?? diagram.root)))) {
+      if (!(frames.includes(figure) || (figure.kind === 'lane' &&
+        (frames.includes(figure.scope) || !frame && figure.scope === diagram.root)))) {
         return [box];
       }
       return figure.header ? [headerBox(figure, box)] : [];
     });
-    const limit = frame && state.boxes.get(frame);
-    const next = nearestFreeBox(preferred, [...obstacles, ...labels, ...lines, ...placed], limit, 0);
-    if (!next || !validBox(next)) return { reason: 'annotations', scope: frame ?? diagram.root, elementId: note.id };
+    const reservation = state.annotationStrips.get(frame);
+    const frameBox = state.boxes.get(frame);
+    const strip = reservation?.strips.get(note);
+    // Keep ordinary placements inside the original area on every retry.
+    const limit = reservation ? translate(strip ?? reservation.base, frameBox) : frameBox;
+    const next = nearestFreeBox(preferred, [...obstacles, ...labels, ...lines, ...placed], limit, frame ? ROUTE_MARGIN : 0);
+    if (!next || !validBox(next)) {
+      return { reason: 'annotations', scope: frame ?? diagram.root, elementId: note.id, annotation: frame && note };
+    }
     state.boxes.set(note, next);
     placed.push(next);
   }

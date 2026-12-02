@@ -7,6 +7,7 @@ import { intersects, translate, translateWaypoints } from '../src/layout.js';
 import { cutsInterior, expandObstacle, ROUTE_MARGIN } from '../src/route-flows.js';
 import { boxOf, graphGaps, measure, pathOf } from './helpers/layout-metrics.js';
 import { nestedLaneVariant } from './helpers/nested-lanes.js';
+import { poolAnnotationVariant } from './helpers/pool-annotations.js';
 import { readDiagram, readFixture } from './helpers/read-fixture.js';
 
 const xml = await readFile(new URL('./fixtures/graph-layout/nested-lanes.bpmn', import.meta.url), 'utf8');
@@ -170,4 +171,91 @@ test('refuses invalid child lanes and membership with an addressable empty plan 
   const nested = await readDiagram(xml);
   subprocess.model.laneSets = nested.figures.find(({ id }) => id === 'Pool').model.processRef.laneSets;
   await refuse(expanded, 'graphNestedLanes', 'Operations');
+});
+
+for (const vertical of [false, true]) {
+  const orientation = vertical ? 'vertical' : 'horizontal';
+  for (const collaboration of [false, true]) {
+    const scope = collaboration ? 'collaboration' : 'process';
+    test(`reserves a strip for a ${scope} annotation in a tight ${orientation} pool`, async () => {
+      const options = { vertical, collaboration, processOwned: !collaboration };
+      const diagram = await readDiagram(poolAnnotationVariant(xml, options));
+      const roomy = await readDiagram(poolAnnotationVariant(xml, { ...options, tight: false }));
+      const base = normalized(roomy, await planGraphLayout(roomy, graphGaps));
+      const plan = await planGraphLayout(diagram, graphGaps);
+      assert.equal(plan.reason, undefined, plan.elementId);
+      const { boxes, routes, labels } = normalized(diagram, plan);
+      const process = vertical ? transpose : (box) => box;
+      const pool = process(boxes.Pool);
+      const note = process(boxes.Note);
+      const basePool = process(base.boxes.Pool);
+      assert.ok(contains(pool, note));
+      assert.ok(note.y >= bottom(basePool));
+      assert.ok(pool.width > basePool.width);
+      assert.ok(pool.height > basePool.height);
+      assert.ok(!intersects(boxes.Pool, boxes.Outside));
+      for (const figure of diagram.figures) {
+        if (figure.kind === 'lane') {
+          const lane = process(boxes[figure.id]);
+          assert.equal(right(lane), right(pool), figure.id);
+          assert.equal(lane.y, process(base.boxes[figure.id]).y, figure.id);
+          assert.equal(lane.height, process(base.boxes[figure.id]).height, figure.id);
+          const header = process({ ...lane, width: figure.header });
+          assert.ok(!intersects(boxes.Note, header));
+          assert.ok(!cuts(routes.Link, header));
+        } else if (figure.kind !== 'pool' && figure.id !== 'Note') {
+          assert.ok(!intersects(boxes.Note, boxes[figure.id]), figure.id);
+        }
+      }
+      for (const label of Object.values(labels).flat()) assert.ok(!intersects(boxes.Note, label));
+      for (const { id } of [...diagram.edges, ...diagram.messageFlows]) {
+        assert.ok(!cuts(routes[id], boxes.Note), id);
+      }
+      assert.ok(routes.Link.every(({ x, y }) => contains(boxes.Pool, { x, y, width: 0, height: 0 })));
+      if (collaboration) {
+        assert.equal(process(boxes.Receiver).y - bottom(pool), 80);
+        assert.ok(routes.Delivery.length >= 2);
+      }
+
+      for (const [figure, box] of plan.boxes) figure.box = box;
+      for (const [edge, points] of plan.routes) edge.points = points;
+      for (const [subject, boxes] of plan.labels) subject.labels = boxes;
+      const repeated = await planGraphLayout(diagram, graphGaps);
+      assert.equal(repeated.reason, undefined, repeated.elementId);
+      assert.equal(repeated.boxes.size + repeated.routes.size, 0);
+      assert.deepEqual(normalized(diagram, repeated), { boxes, routes, labels });
+    });
+  }
+}
+
+test('prefers the anchor from the only containing pool and leaves ambiguous annotations outside', async () => {
+  const input = poolAnnotationVariant(xml, { collaboration: true, tight: false });
+  const shared = input.replace(/(    <bpmn:participant id="Pool".*\n)(    <bpmn:participant id="Receiver".*\n)/, '$2$1')
+    .replace('</bpmn:collaboration>', `
+      <bpmn:association id="SecondLink" sourceRef="Receive" targetRef="Note" />
+      <bpmn:association id="ParticipantLink" sourceRef="Pool" targetRef="Note" />
+    </bpmn:collaboration>`)
+    .replace('</bpmndi:BPMNPlane>', `<bpmndi:BPMNEdge id="SecondLink_di" bpmnElement="SecondLink">
+        <di:waypoint x="250" y="850" /><di:waypoint x="700" y="447" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ParticipantLink_di" bpmnElement="ParticipantLink">
+        <di:waypoint x="840" y="447" /><di:waypoint x="768" y="447" />
+      </bpmndi:BPMNEdge></bpmndi:BPMNPlane>`);
+  const original = await readDiagram(input);
+  const originalPlan = await planGraphLayout(original, graphGaps);
+  assert.equal(originalPlan.reason, undefined, originalPlan.elementId);
+  const diagram = await readDiagram(shared);
+  const plan = await planGraphLayout(diagram, graphGaps);
+  assert.equal(plan.reason, undefined, plan.elementId);
+  const { boxes } = normalized(diagram, plan);
+  assert.ok(contains(boxes.Pool, boxes.Note));
+  assert.deepEqual(boxes.Note, normalized(original, originalPlan).boxes.Note);
+
+  const receiver = diagram.figures.find(({ id }) => id === 'Receiver');
+  receiver.box = { x: 600, y: 400, width: 200, height: 400 };
+  const ambiguous = await planGraphLayout(diagram, graphGaps);
+  assert.equal(ambiguous.reason, undefined, ambiguous.elementId);
+  const result = normalized(diagram, ambiguous).boxes;
+  assert.ok(!intersects(result.Pool, result.Note));
+  assert.ok(!intersects(result.Receiver, result.Note));
 });

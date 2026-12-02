@@ -395,7 +395,10 @@ class AutoAlign {
       const hint = SKIP_HINTS[plan.reason] ?? '';
       return {
         reason: `${regionName(scope)}${subject} — ${SKIP_REASONS[plan.reason] ?? SKIP_REASONS.routing}. ${hint}`.trim(),
-        blockedPreview: ['graphSequenceClearance', 'graphGatewayLabel'].includes(plan.reason)
+        blockedPreview: [
+          'graphSequenceClearance', 'graphGatewayLabel', 'annotations', 'bounds', 'graphAssociationRouting',
+          'graphMessageRouting', 'graphConnectionLabel'
+        ].includes(plan.reason)
       };
     }
     return this.prepareDiagramPlans([{ diagram, plan }], true);
